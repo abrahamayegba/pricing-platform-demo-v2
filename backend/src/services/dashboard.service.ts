@@ -1,4 +1,4 @@
-import { Prisma, QuoteStatus } from "@prisma/client";
+import { Prisma, QuoteStatus, UserRole } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 
 const ZERO = new Prisma.Decimal(0);
@@ -24,16 +24,29 @@ function getValueByStatus(
 }
 
 export const dashboardService = {
-  async getDashboard(companyId: string) {
+  async getDashboard({
+    companyId,
+    userId,
+    role,
+  }: {
+    companyId: string;
+    userId: string;
+    role: UserRole.ADMIN | UserRole.VIEWER;
+  }) {
+    const quoteWhere: Prisma.QuoteWhereInput = {
+      companyId,
+      ...(role === UserRole.ADMIN ? {} : { createdById: userId }),
+    };
+
     const [statusSummaries, recentQuotes] = await Promise.all([
       prisma.quote.groupBy({
         by: ["status"],
-        where: { companyId },
+        where: quoteWhere,
         _count: { _all: true },
         _sum: { totalYear1: true },
       }),
       prisma.quote.findMany({
-        where: { companyId },
+        where: quoteWhere,
         orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
         take: 5,
         select: {
